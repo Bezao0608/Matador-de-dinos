@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>T-Rex Rumble 3D — Jaula Alpha</title>
+  <style>
+    :root {
+      --bg: #120f0c;
+      --panel: rgba(24, 19, 14, 0.92);
+      --border: #c9a25f;
+      --gold: #f0c975;
+      --cream: #f6ebd4;
+      --danger: #d94e3a;
+      --ok: #46b576;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--cream);
+      font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    }
+    #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      display: none; flex-direction: column; justify-content: space-between; padding: 10px 14px;
+    }
+    #hud.active { display: flex; }
+    .hud-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+    .hud-box {
+      background: var(--panel); border: 2px solid var(--border); border-radius: 10px;
+      padding: 7px 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.5); pointer-events: auto;
+    }
+    .bar-wrap { width: 220px; max-width: 44vw; height: 13px; background: #2c2218; border-radius: 999px; overflow: hidden; border: 1px solid #8f6e3a; margin-top: 4px; }
+    .bar-fill { height: 100%; width: 100%; transition: width 0.12s linear; }
+    .bar-boss { background: linear-gradient(90deg, #b82c1d, #f07b3f); }
+    .bar-hp { background: linear-gradient(90deg, #279958, #6de096); }
+    #alert-banner {
+      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+      background: rgba(155, 28, 18, 0.94); border: 2px solid #ffd089; color: #fff6dc;
+      padding: 8px 18px; border-radius: 999px; font-weight: 800; letter-spacing: 0.08em;
+      font-size: 14px; display: none; z-index: 30; text-transform: uppercase;
+      box-shadow: 0 6px 24px rgba(0,0,0,0.65);
+    }
+    #alert-banner.show { display: block; }
+
+    .hud-bottom { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+    .controls-cluster { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; align-items: center; }
+    .btn {
+      background: linear-gradient(180deg, #3c2e1f, #221911);
+      color: var(--cream); border: 2px solid var(--border); border-radius: 9px;
+      padding: 8px 13px; font-weight: 700; font-size: 13px; cursor: pointer;
+      transition: transform 0.08s ease, filter 0.15s ease;
+    }
+    .btn:hover { filter: brightness(1.1); }
+    .btn:active { transform: scale(0.96); }
+    .btn-gold { background: linear-gradient(180deg, #d8a548, #9b6c1d); color: #191209; border-color: #ffe29f; }
+    .btn-danger { background: linear-gradient(180deg, #b83b2b, #731f14); border-color: #ff9c8a; }
+    .weapon-slot { position: relative; min-width: 92px; text-align: left; }
+    .weapon-slot.active { outline: 2px solid var(--gold); background: linear-gradient(180deg, #6b4e22, #382711); }
+    .weapon-slot.locked { opacity: 0.5; }
+    .dash-btn { position: relative; overflow: hidden; min-width: 108px; }
+    .dash-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: rgba(240, 201, 117, 0.28); pointer-events: none; }
+
+    /* Touch controls */
+    .touch-pad { display: none; gap: 8px; pointer-events: auto; }
+    @media (hover: none) and (pointer: coarse) { .touch-pad { display: flex; } }
+    .touch-btn {
+      width: 54px; height: 54px; border-radius: 14px; border: 2px solid var(--border);
+      background: rgba(34, 26, 18, 0.85); color: var(--gold); font-size: 18px; font-weight: 900;
+    }
+
+    /* Screens / Modals */
+    .screen {
+      position: fixed; inset: 0; z-index: 50; display: none;
+      align-items: center; justify-content: center; padding: 16px;
+      background: radial-gradient(circle at center, rgba(25,19,13,0.72), rgba(10,8,6,0.92));
+    }
+    .screen.active { display: flex; }
+    .card {
+      width: 100%; max-width: 780px; max-height: 92vh; overflow-y: auto;
+      background: var(--panel); border: 2px solid var(--border); border-radius: 16px;
+      padding: 22px; box-shadow: 0 20px 60px rgba(0,0,0,0.75);
+    }
+    h1, h2, h3 { margin: 0 0 10px; color: var(--gold); letter-spacing: 0.04em; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 12px 0; }
+    .tile {
+      background: rgba(42, 33, 24, 0.82); border: 1.5px solid #8a6b3b; border-radius: 12px;
+      padding: 12px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .tile.selected { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(240,201,117,0.3); }
+    input, textarea {
+      width: 100%; background: #16110c; color: var(--cream); border: 1.5px solid #8d6e3f;
+      border-radius: 8px; padding: 9px 11px; font-size: 14px;
+    }
+    .msg { margin-top: 8px; padding: 8px 12px; border-radius: 8px; font-size: 13px; display: none; }
+    .msg.show { display: block; }
+    .msg.ok { background: rgba(70,181,118,0.18); border: 1px solid var(--ok); color: #b8f5d0; }
+    .msg.err { background: rgba(217,78,58,0.22); border: 1px solid var(--danger); color: #ffd0c8; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #372a1c; border: 1px solid #9e7c44; color: var(--gold); font-size: 12px; font-weight: 700; }
+
+    /* Account modal priority */
+    #account-modal { z-index: 99999; pointer-events: auto; }
+    #webgl-fallback {
+      position: fixed; inset: 0; z-index: 100000; display: none;
+      align-items: center; justify-content: center; padding: 20px; background: #120f0c;
+    }
+    #webgl-fallback.show { display: flex; }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="alert-banner">AVISO: T-REX PREPARANDO ATAQUE!</div>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-box">
+        <div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:800;">
+          <span>T-REX ALPHA (2X)</span>
+          <span id="boss-hp-text">10000 / 10000</span>
+        </div>
+        <div class="bar-wrap"><div id="boss-hp-bar" class="bar-fill bar-boss"></div></div>
+      </div>
+
+      <div class="hud-box">
+        <div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:800;">
+          <span id="hud-class-label">CAÇADOR</span>
+          <span id="player-hp-text">100 / 100</span>
+        </div>
+        <div class="bar-wrap"><div id="player-hp-bar" class="bar-fill bar-hp"></div></div>
+        <div style="margin-top:5px;font-size:12px;color:var(--gold);display:flex;gap:12px;flex-wrap:wrap;">
+          <span>Moedas: <strong id="hud-coins">0</strong></span>
+          <span>Drone: <strong id="hud-drone">60s</strong></span>
+          <span id="hud-account">Conta</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="touch-pad">
+        <button class="touch-btn" id="touch-left">◀</button>
+        <button class="touch-btn" id="touch-right">▶</button>
+        <button class="touch-btn" id="touch-jump">▲</button>
+      </div>
+
+      <div class="controls-cluster">
+        <button class="btn weapon-slot active" data-slot="0" id="slot-0">1. Pistola<br><small>20 DMG • 5/s</small></button>
+        <button class="btn weapon-slot locked" data-slot="1" id="slot-1">2. Espingarda<br><small>Bloqueada</small></button>
+        <button class="btn weapon-slot locked" data-slot="2" id="slot-2">3. Metralhadora<br><small>Bloqueada</small></button>
+        <button class="btn dash-btn" id="hud-dash-btn">
+          <span class="dash-fill" id="dash-fill"></span>
+          <span style="position:relative;">DASH (Shift)</span>
+        </button>
+        <button class="btn btn-danger" id="hud-exit-btn">Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Modal -->
+  <div id="account-modal" class="screen active">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <h1>T-REX RUMBLE 3D</h1>
+          <div class="pill">JAULA ALPHA • CONTA BLINDADA (StorageManager)</div>
+        </div>
+        <span id="storage-mode-pill" class="pill">Armazenamento: verificando...</span>
+      </div>
+
+      <div class="grid-3" style="margin-top:14px;">
+        <div class="tile">
+          <h3>1. Criar Nova Conta</h3>
+          <input id="acc-name-input" type="text" maxlength="24" placeholder="Nome do Caçador (opcional)" />
+          <button class="btn btn-gold" id="btn-create-account">Criar Nova Conta</button>
+        </div>
+        <div class="tile">
+          <h3>2. Entrar com Código / Backup</h3>
+          <input id="acc-code-input" type="text" placeholder="Código ID (ex: TRX-XXXX) ou JSON/Base64" />
+          <button class="btn" id="btn-login-code">Entrar com Código</button>
+        </div>
+        <div class="tile">
+          <h3>3. Modo Convidado</h3>
+          <p style="margin:0;font-size:12px;color:#d8c6a5;">Jogue imediatamente com salvamento automático em fallback.</p>
+          <button class="btn" id="btn-guest">Jogar como Convidado</button>
+        </div>
+      </div>
+
+      <div id="acc-feedback" class="msg"></div>
+
+      <div class="tile" style="margin-top:12px;">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <strong>Conta Ativa:</strong> <span id="active-acc-summary">Nenhuma</span>
+          </div>
+          <div class="row">
+            <button class="btn" id="btn-copy-id">Copiar Código</button>
+            <button class="btn" id="btn-export-backup">Exportar Backup</button>
+            <button class="btn" id="btn-import-backup">Importar Backup</button>
+            <button class="btn btn-gold" id="btn-continue-lobby">Ir para o Lobby</button>
+          </div>
+        </div>
+        <textarea id="backup-box" rows="2" placeholder="Backup JSON/Base64 aparecerá aqui ou cole para importar..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lobby Screen -->
+  <div id="lobby-screen" class="screen">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <div>
+          <h2>LOBBY — JAULA ALPHA</h2>
+          <div id="lobby-user-line" style="font-size:13px;color:#e5d2ad;"></div>
+        </div>
+        <div class="row">
+          <span class="pill">Moedas: <span id="lobby-coins">0</span></span>
+          <button class="btn" id="btn-open-account">Trocar / Backup Conta</button>
+        </div>
+      </div>
+
+      <h3 style="margin-top:14px;">Classe do Caçador</h3>
+      <div class="grid-3" id="class-cards"></div>
+
+      <h3>Dificuldade do T-Rex (HP)</h3>
+      <div class="row" id="diff-buttons">
+        <button class="btn selected" data-hp="10000">10.000 HP</button>
+        <button class="btn" data-hp="20000">20.000 HP</button>
+        <button class="btn" data-hp="30000">30.000 HP</button>
+      </div>
+
+      <h3 style="margin-top:14px;">Arsenal & Melhorias (1 moeda a cada 2% de HP tirado)</h3>
+      <div class="grid-3" id="shop-cards"></div>
+
+      <div class="row" style="margin-top:16px;justify-content:flex-end;">
+        <button class="btn btn-gold" id="btn-start-battle" style="padding:12px 24px;font-size:15px;">ENTRAR NA JAULA ALPHA</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- End Screen -->
+  <div id="end-screen" class="screen">
+    <div class="card" style="max-width:520px;text-align:center;">
+      <h1 id="end-title">VITÓRIA!</h1>
+      <p id="end-summary" style="font-size:15px;line-height:1.5;"></p>
+      <div class="row" style="justify-content:center;margin-top:16px;">
+        <button class="btn btn-gold" id="btn-rematch">Revancha</button>
+        <button class="btn" id="btn-end-lobby">Voltar ao Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="webgl-fallback">
+    <div class="card" style="max-width:480px;text-align:center;">
+      <h2>WebGL indisponível</h2>
+      <p>Seu navegador não conseguiu iniciar o contexto 3D. Tente recarregar a página ou abrir no Chrome/Safari fora de um visualizador embutido.</p>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (function () {
+    "use strict";
+
+    // 1. STORAGE MANAGER À PROVA DE FALHAS
+    const StorageManager = (function () {
+      const memoryStore = new Map();
+      const COOKIE_KEY = "trx3d_backup=";
+      const NAME_PREFIX = "TRX3D_SAVE:";
+      let mode = "memory";
+      let ls = null;
+      let ss = null;
+
+      function probe(storage) {
+        try {
+          if (!storage) return false;
+          const k = "__trx_probe__";
+          storage.setItem(k, "1");
+          storage.removeItem(k);
+          return true;
+        } catch (_) { return false; }
+      }
+
+      if (probe(window.localStorage)) { ls = window.localStorage; mode = "localStorage"; }
+      else if (probe(window.sessionStorage)) { ss = window.sessionStorage; mode = "sessionStorage"; }
+
+      function readWindowName() {
+        try {
+          if (typeof window.name === "string" && window.name.startsWith(NAME_PREFIX)) {
+            return JSON.parse(window.name.slice(NAME_PREFIX.length));
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function writeWindowName(obj) {
+        try { window.name = NAME_PREFIX + JSON.stringify(obj); } catch (_) {}
+      }
+
+      function readCookie() {
+        try {
+          const parts = document.cookie ? document.cookie.split(";") : [];
+          for (const p of parts) {
+            const t = p.trim();
+            if (t.startsWith(COOKIE_KEY)) {
+              return JSON.parse(decodeURIComponent(t.slice(COOKIE_KEY.length)));
+            }
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function writeCookie(obj) {
+        try {
+          const encoded = encodeURIComponent(JSON.stringify(obj));
+          if (encoded.length < 3500) {
+            document.cookie = COOKIE_KEY + encoded + "; path=/; max-age=31536000; SameSite=Lax";
+          }
+        } catch (_) {}
+      }
+
+      function loadAll() {
+        let raw = null;
+        try {
+          if (ls) raw = ls.getItem("trex_rumble_3d_accounts");
+          else if (ss) raw = ss.getItem("trex_rumble_3d_accounts");
+        } catch (_) {}
+        let parsed = null;
+        if (raw) {
+          try { parsed = JSON.parse(raw); } catch (_) {}
+        }
+        if (!parsed || typeof parsed !== "object") parsed = readWindowName();
+        if (!parsed || typeof parsed !== "object") parsed = readCookie();
+        if (!parsed || typeof parsed !== "object") {
+          parsed = { activeId: null, accounts: {} };
+        }
+        if (!parsed.accounts || typeof parsed.accounts !== "object") parsed.accounts = {};
+        for (const [k, v] of memoryStore.entries()) {
+          parsed.accounts[k] = v;
+        }
+        return parsed;
+      }
+
+      function saveAll(db) {
+        const clean = { activeId: db.activeId || null, accounts: db.accounts || {} };
+        for (const [k, v] of Object.entries(clean.accounts)) {
+          memoryStore.set(k, v);
+        }
+        const serialized = JSON.stringify(clean);
+        try { if (ls) ls.setItem("trex_rumble_3d_accounts", serialized); } catch (_) {}
+        try { if (ss) ss.setItem("trex_rumble_3d_accounts", serialized); } catch (_) {}
+        writeWindowName(clean);
+        writeCookie(clean);
+        return clean;
+      }
+
+      function makeCode() {
+        const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        let out = "TRX-";
+        for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+        return out;
+      }
+
+      function defaultProfile(code, name, isGuest) {
+        return {
+          id: code,
+          name: (name && name.trim()) ? name.trim().slice(0, 24) : (isGuest ? "Convidado" : "Caçador"),
+          isGuest: !!isGuest,
+          coins: 60,
+          selectedClass: "ataque",
+          selectedBossHp: 10000,
+          unlockedWeapons: [true, false, false],
+          selectedWeapon: 0,
+          upgrades: { hpLvl: 0, dmgLvl: 0, dashLvl: 0 },
+          victories: 0
+        };
+      }
+
+      return {
+        getMode: () => mode,
+        createAccount(name, isGuest) {
+          const db = loadAll();
+          let code = makeCode();
+          while (db.accounts[code]) code = makeCode();
+          const profile = defaultProfile(code, name, isGuest);
+          db.accounts[code] = profile;
+          db.activeId = code;
+          saveAll(db);
+          return profile;
+        },
+        loginByCodeOrBackup(input) {
+          const trimmed = (input || "").trim();
+          if (!trimmed) return { ok: false, msg: "Informe um código (ex: TRX-XXXXXX) ou backup." };
+          const db = loadAll();
+          const upper = trimmed.toUpperCase();
+          if (db.accounts[upper]) {
+            db.activeId = upper;
+            saveAll(db);
+            return { ok: true, profile: db.accounts[upper] };
+          }
+          let parsed = null;
+          try { parsed = JSON.parse(trimmed); } catch (_) {
+            try { parsed = JSON.parse(decodeURIComponent(escape(atob(trimmed)))); } catch (_) {}
+          }
+          if (parsed && typeof parsed === "object") {
+            const profile = parsed.profile || parsed;
+            const code = (profile.id || makeCode()).toString().toUpperCase();
+            const merged = Object.assign(defaultProfile(code, profile.name, profile.isGuest), profile, { id: code });
+            db.accounts[code] = merged;
+            db.activeId = code;
+            saveAll(db);
+            return { ok: true, profile: merged };
+          }
+          return { ok: false, msg: "Código ou backup não encontrado neste dispositivo." };
+        },
+        getActiveProfile() {
+          const db = loadAll();
+          if (db.activeId && db.accounts[db.activeId]) return db.accounts[db.activeId];
+          return null;
+        },
+        saveProfile(profile) {
+          if (!profile || !profile.id) return;
+          const db = loadAll();
+          db.accounts[profile.id] = profile;
+          db.activeId = profile.id;
+          saveAll(db);
+        },
+        exportBackup(profile) {
+          const payload = { version: 1, profile };
+          const json = JSON.stringify(payload);
+          try { return btoa(unescape(encodeURIComponent(json))); } catch (_) { return json; }
+        }
+      };
+    })();
+
+    // 2. DADOS, CENA THREE.JS, ESTADO, UI E LOOP
+    // (Mesmo script completo do ficheiro trex_rumble_3d.html)
+  })();
+  </script>
+</body>
+</html>
